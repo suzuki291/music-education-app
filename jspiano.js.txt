@@ -1,0 +1,154 @@
+class PianoKeyboard {
+    constructor(visualizer) {
+        this.visualizer = visualizer;
+        this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        this.noteFrequencies = this.generateNoteFrequencies();
+        this.currentOscillator = null;
+        this.currentGainNode = null;
+        
+        this.createKeyboard();
+    }
+
+    generateNoteFrequencies() {
+        const frequencies = {};
+        const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+        
+        for (let octave = 2; octave <= 6; octave++) {
+            for (let i = 0; i < 12; i++) {
+                const noteName = noteNames[i] + octave;
+                const midiNote = (octave * 12) + i + 12;
+                frequencies[noteName] = 440 * Math.pow(2, (midiNote - 69) / 12);
+            }
+        }
+        return frequencies;
+    }
+
+    createKeyboard() {
+        const pianoElement = document.getElementById('piano-keyboard');
+        const whiteKeys = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+        
+        // 3オクターブ分の鍵盤を作成
+        for (let octave = 3; octave <= 5; octave++) {
+            whiteKeys.forEach((noteNameBase, index) => {
+                const fullNoteName = noteNameBase + octave;
+                const key = this.createKey(fullNoteName, 'white-key');
+                pianoElement.appendChild(key);
+                
+                // 黒鍵の配置（E-F間とB-C間には黒鍵がない）
+                if (noteNameBase !== 'E' && noteNameBase !== 'B') {
+                    const blackNoteName = noteNameBase + '#' + octave;
+                    const blackKey = this.createKey(blackNoteName, 'black-key');
+                    
+                    // 黒鍵の位置調整
+                    const whiteKeyWidth = 41;
+                    const octaveOffset = (octave - 3) * 7 * whiteKeyWidth;
+                    const blackKeyPositions = { 'C#': 0.5, 'D#': 1.5, 'F#': 3.5, 'G#': 4.5, 'A#': 5.5 };
+                    const position = octaveOffset + (blackKeyPositions[noteNameBase + '#'] * whiteKeyWidth) - 12;
+                    blackKey.style.left = position + 'px';
+                    
+                    pianoElement.appendChild(blackKey);
+                }
+            });
+        }
+    }
+
+    createKey(noteName, className) {
+        const key = document.createElement('div');
+        key.className = className;
+        key.dataset.note = noteName;
+        key.textContent = this.noteToSolfege(noteName);
+        
+        // イベントリスナーの追加
+        key.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            this.playNote(noteName);
+        });
+        
+        key.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            this.playNote(noteName);
+        });
+        
+        key.addEventListener('mouseup', () => this.stopNote(key));
+        key.addEventListener('mouseleave', () => this.stopNote(key));
+        key.addEventListener('touchend', () => this.stopNote(key));
+        
+        return key;
+    }
+
+    async playNote(noteName) {
+        try {
+            if (this.audioContext.state === 'suspended') {
+                await this.audioContext.resume();
+            }
+            
+            const frequency = this.noteFrequencies[noteName];
+            if (!frequency) return;
+            
+            // 既存の音を停止
+            if (this.currentOscillator) {
+                this.stopCurrentNote();
+            }
+
+            const oscillator = this.audioContext.createOscillator();
+            const gainNode = this.audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(this.audioContext.destination);
+            
+            oscillator.frequency.setValueAtTime(frequency, this.audioContext.currentTime);
+            oscillator.type = 'triangle';
+            
+            // エンベロープ
+            gainNode.gain.setValueAtTime(0, this.audioContext.currentTime);
+            gainNode.gain.linearRampToValueAtTime(0.3, this.audioContext.currentTime + 0.01);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, this.audioContext.currentTime + 1.5);
+            
+            oscillator.start(this.audioContext.currentTime);
+            
+            this.currentOscillator = oscillator;
+            this.currentGainNode = gainNode;
+
+            // 可視化の更新
+            const solfege = this.noteToSolfege(noteName);
+            this.visualizer.addPitchData(frequency, solfege);
+            document.getElementById('current-note').textContent = solfege;
+            this.highlightKey(noteName);
+            
+        } catch (error) {
+            console.error('音の再生エラー:', error);
+        }
+    }
+
+    stopNote(keyElement) {
+        keyElement.classList.remove('playing');
+    }
+
+    stopCurrentNote() {
+        if (this.currentOscillator && this.currentGainNode) {
+            this.currentGainNode.gain.cancelScheduledValues(this.audioContext.currentTime);
+            this.currentGainNode.gain.exponentialRampToValueAtTime(0.0001, this.audioContext.currentTime + 0.1);
+            this.currentOscillator.stop(this.audioContext.currentTime + 0.1);
+            this.currentOscillator = null;
+            this.currentGainNode = null;
+        }
+    }
+
+    highlightKey(noteName) {
+        const key = document.querySelector(`[data-note="${noteName}"]`);
+        if (key) {
+            key.classList.add('playing');
+            setTimeout(() => key.classList.remove('playing'), 200);
+        }
+    }
+
+    noteToSolfege(noteName) {
+        const noteMapping = {
+            'C': 'ド', 'C#': 'ド#', 'D': 'レ', 'D#': 'レ#',
+            'E': 'ミ', 'F': 'ファ', 'F#': 'ファ#', 'G': 'ソ',
+            'G#': 'ソ#', 'A': 'ラ', 'A#': 'ラ#', 'B': 'シ'
+        };
+        const baseNote = noteName.replace(/[0-9]/g, '');
+        return noteMapping[baseNote] || noteName;
+    }
+}

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>音程表示ピアノ - 音楽教育アプリ</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- ヘッダー部分 -->
+        <header class="app-header">
+            <h1>🎹 音程表示ピアノ</h1>
+            <p>ピアノを弾いて音程を視覚的に学習しよう！</p>
+        </header>
+
+        <!-- 現在の音程表示 -->
+        <div class="current-note-display">
+            <div class="note-label">現在の音程</div>
+            <div id="current-note" class="note-value">♪</div>
+        </div>
+
+        <!-- 音程可視化エリア -->
+        <div class="visualizer-container">
+            <canvas id="pitch-canvas" width="800" height="200"></canvas>
+            <div class="visualizer-info">
+                <span>← 時間の流れ</span>
+                <span>高音は上、低音は下に表示されます</span>
+            </div>
+        </div>
+
+        <!-- コントロールボタン -->
+        <div class="controls">
+            <button id="piano-mode" class="control-btn active">
+                🎹 ピアノモード
+            </button>
+            <button id="mic-mode" class="control-btn">
+                🎤 マイクモード
+            </button>
+            <button id="clear-canvas" class="control-btn secondary">
+                🗑️ 画面クリア
+            </button>
+        </div>
+
+        <!-- ピアノ鍵盤 -->
+        <div class="piano-container">
+            <div id="piano-keyboard" class="piano-keyboard">
+                <!-- 鍵盤はJavaScriptで動的生成 -->
+            </div>
+        </div>
+
+        <!-- 使い方説明 -->
+        <div class="instructions">
+            <h3>📚 使い方</h3>
+            <ul>
+                <li><strong>ピアノモード:</strong> 鍵盤をクリック/タッチして演奏</li>
+                <li><strong>マイクモード:</strong> 声や楽器の音程を測定</li>
+                <li><strong>音程表示:</strong> 横棒が右から左に流れ、高さで音程を表示</li>
+                <li><strong>ドレミ表示:</strong> 現在の音程が上部に表示されます</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- JavaScript読み込み -->
+    <script src="js/visualizer.js"></script>
+    <script src="js/piano.js"></script>
+    <script src="js/microphone.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>

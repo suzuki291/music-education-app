@@ -1,0 +1,132 @@
+class PitchVisualizer {
+    constructor() {
+        this.canvas = document.getElementById('pitch-canvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.pitchHistory = [];
+        this.isAnimating = false;
+        
+        this.canvas.width = 800;
+        this.canvas.height = 200;
+        
+        this.minFreq = 130.81; // C3
+        this.maxFreq = 1046.50; // C6
+        
+        this.startAnimation();
+    }
+
+    addPitchData(frequency, solfege) {
+        if (frequency < this.minFreq || frequency > this.maxFreq) return;
+        
+        const pitchData = {
+            frequency: frequency,
+            solfege: solfege,
+            y: this.frequencyToY(frequency),
+            x: this.canvas.width,
+            timestamp: Date.now(),
+            width: 60,
+            height: 12,
+            color: this.getColorForNote(solfege)
+        };
+        
+        this.pitchHistory.push(pitchData);
+        
+        // パフォーマンス向上のため古いデータを削除
+        if (this.pitchHistory.length > 50) {
+            this.pitchHistory.shift();
+        }
+    }
+
+    frequencyToY(frequency) {
+        const logMin = Math.log(this.minFreq);
+        const logMax = Math.log(this.maxFreq);
+        const logFreq = Math.log(frequency);
+        
+        const normalizedPosition = (logFreq - logMin) / (logMax - logMin);
+        return this.canvas.height - (normalizedPosition * (this.canvas.height - 40)) - 20;
+    }
+
+    getColorForNote(solfege) {
+        const colors = {
+            'ド': '#FF6B6B', 'ド#': '#4ECDC4', 'レ': '#45B7D1', 'レ#': '#96CEB4',
+            'ミ': '#FFEAA7', 'ファ': '#DDA0DD', 'ファ#': '#98D8C8', 'ソ': '#F7DC6F',
+            'ソ#': '#BB8FCE', 'ラ': '#85C1E9', 'ラ#': '#F8C471', 'シ': '#82E0AA'
+        };
+        return colors[solfege] || '#888888';
+    }
+
+    startAnimation() {
+        if (this.isAnimating) return;
+        this.isAnimating = true;
+        
+        const animate = () => {
+            if (!this.isAnimating) return;
+            
+            this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+            this.drawBackground();
+            this.updateAndDrawPitchBars();
+            
+            requestAnimationFrame(animate);
+        };
+        
+        animate();
+    }
+
+    drawBackground() {
+        // グラデーション背景
+        const gradient = this.ctx.createLinearGradient(0, 0, 0, this.canvas.height);
+        gradient.addColorStop(0, 'rgba(102, 126, 234, 0.1)');
+        gradient.addColorStop(1, 'rgba(118, 75, 162, 0.1)');
+        this.ctx.fillStyle = gradient;
+        this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        
+        // 基準線
+        this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+        this.ctx.lineWidth = 1;
+        
+        const referenceFreqs = [261.63, 293.66, 329.63, 349.23, 392.00, 440.00, 493.88];
+        referenceFreqs.forEach(freq => {
+            const y = this.frequencyToY(freq);
+            this.ctx.beginPath();
+            this.ctx.moveTo(0, y);
+            this.ctx.lineTo(this.canvas.width, y);
+            this.ctx.stroke();
+        });
+    }
+
+    updateAndDrawPitchBars() {
+        const currentTime = Date.now();
+        const moveSpeed = 120;
+        
+        this.pitchHistory = this.pitchHistory.filter(data => {
+            const age = (currentTime - data.timestamp) / 1000;
+            data.x = this.canvas.width - (age * moveSpeed);
+            return data.x > -data.width;
+        });
+
+        this.pitchHistory.forEach(data => {
+            const age = (currentTime - data.timestamp) / 1000;
+            const opacity = Math.max(0.1, 1 - age / 5);
+            
+            // 横棒の描画
+            this.ctx.fillStyle = data.color + Math.round(opacity * 255).toString(16).padStart(2, '0');
+            this.ctx.fillRect(data.x, data.y - data.height/2, data.width, data.height);
+            
+            // ドレミ文字の描画
+            if (opacity > 0.4) {
+                this.ctx.fillStyle = `rgba(255, 255, 255, ${opacity})`;
+                this.ctx.font = 'bold 14px "Noto Sans JP", Arial';
+                this.ctx.textAlign = 'center';
+                this.ctx.fillText(data.solfege, data.x + data.width/2, data.y - data.height/2 - 5);
+            }
+        });
+    }
+
+    clear() {
+        this.pitchHistory = [];
+        document.getElementById('current-note').textContent = '♪';
+    }
+
+    stop() {
+        this.isAnimating = false;
+    }
+}

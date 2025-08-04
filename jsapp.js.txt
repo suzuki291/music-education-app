@@ -1,0 +1,92 @@
+class MusicEducationApp {
+    constructor() {
+        this.piano = null;
+        this.visualizer = null;
+        this.micInput = null;
+        this.currentMode = 'piano';
+        
+        this.init();
+    }
+
+    async init() {
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', () => this.setupApp());
+        } else {
+            this.setupApp();
+        }
+    }
+
+    setupApp() {
+        // コンポーネントの初期化
+        this.visualizer = new PitchVisualizer();
+        this.piano = new PianoKeyboard(this.visualizer);
+        this.micInput = new MicrophoneInput(this.visualizer);
+        
+        // イベントリスナーの設定
+        this.setupEventListeners();
+        this.setMode('piano');
+        
+        console.log('音楽教育アプリが初期化されました');
+    }
+
+    setupEventListeners() {
+        document.getElementById('piano-mode')?.addEventListener('click', () => {
+            this.setMode('piano');
+        });
+        
+        document.getElementById('mic-mode')?.addEventListener('click', () => {
+            this.setMode(this.currentMode === 'mic' ? 'piano' : 'mic');
+        });
+        
+        document.getElementById('clear-canvas')?.addEventListener('click', () => {
+            this.visualizer.clear();
+        });
+        
+        // スペースキーでマイクON/OFF
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                this.setMode(this.currentMode === 'mic' ? 'piano' : 'mic');
+            }
+        });
+    }
+
+    async setMode(mode) {
+        if (mode === this.currentMode) return;
+        
+        // 前のモードの停止
+        if (this.currentMode === 'mic') {
+            this.micInput.stop();
+        }
+        
+        this.currentMode = mode;
+        this.updateModeUI();
+        
+        // 新しいモードの開始
+        if (mode === 'mic') {
+            await this.micInput.start();
+        }
+    }
+
+    updateModeUI() {
+        const pianoBtn = document.getElementById('piano-mode');
+        const micBtn = document.getElementById('mic-mode');
+        const appContainer = document.querySelector('.app-container');
+        
+        // ボタンの状態更新
+        pianoBtn?.classList.toggle('active', this.currentMode === 'piano');
+        micBtn?.classList.toggle('active', this.currentMode === 'mic');
+        
+        // UI状態の更新
+        appContainer?.classList.toggle('mic-active', this.currentMode === 'mic');
+        
+        // ボタンテキストの更新
+        if (micBtn) {
+            micBtn.textContent = this.currentMode === 'mic' ? 
+                '🎤 マイク停止' : '🎤 マイクモード';
+        }
+    }
+}
+
+// アプリケーションの起動
+new MusicEducationApp();

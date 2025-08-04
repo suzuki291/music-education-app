@@ -1,0 +1,141 @@
+class MicrophoneInput {
+    constructor(visualizer) {
+        this.visualizer = visualizer;
+        this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        this.analyser = null;
+        this.microphone = null;
+        this.isActive = false;
+        this.stream = null;
+    }
+
+    async start() {
+        if (this.isActive) return;
+
+        try {
+            this.stream = await navigator.mediaDevices.getUserMedia({
+                audio: {
+                    echoCancellation: true,
+                    noiseSuppression: true,
+                    autoGainControl: true,
+                    sampleRate: 44100
+                }
+            });
+
+            this.microphone = this.audioContext.createMediaStreamSource(this.stream);
+            
+            // フィルターチェーン
+            const bandpassFilter = this.audioContext.createBiquadFilter();
+            bandpassFilter.type = 'bandpass';
+            bandpassFilter.frequency.setValueAtTime(400, this.audioContext.currentTime);
+            bandpassFilter.Q.setValueAtTime(0.5, this.audioContext.currentTime);
+            
+            const lowpassFilter = this.audioContext.createBiquadFilter();
+            lowpassFilter.type = 'lowpass';
+            lowpassFilter.frequency.setValueAtTime(800, this.audioContext.currentTime);
+            
+            this.analyser = this.audioContext.createAnalyser();
+            this.analyser.fftSize = 4096;
+            this.analyser.smoothingTimeConstant = 0.8;
+            
+            this.microphone
+                .connect(bandpassFilter)
+                .connect(lowpassFilter)
+                .connect(this.analyser);
+            
+            this.isActive = true;
+            this.startPitchDetection();
+            
+        } catch (error) {
+            console.error('マイクアクセスエラー:', error);
+            alert('マイクへのアクセスが拒否されました。ブラウザの設定でマイクの使用を許可してください。');
+            this.isActive = false;
+        }
+    }
+
+    startPitchDetection() {
+        const bufferLength = this.analyser.fftSize;
+        const dataArray = new Float32Array(bufferLength);
+
+        const detectPitch = () => {
+            if (!this.isActive) return;
+            
+            this.analyser.getFloatTimeDomainData(dataArray);
+            
+            const frequency = this.detectFrequency(dataArray);
+            
+            // 音量チェック
+            const sumOfSquares = dataArray.reduce((sum, val) => sum + val * val, 0);
+            const rms = Math.sqrt(sumOfSquares / dataArray.length);
+
+            if (frequency > 150 && frequency < 700 && rms > 0.01) {
+                const solfege = this.frequencyToSolfege(frequency);
+                this.visualizer.addPitchData(frequency, solfege);
+                document.getElementById('current-note').textContent = solfege;
+            } else {
+                document.getElementById('current-note').textContent = '---';
+            }
+            
+            requestAnimationFrame(detectPitch);
+        };
+        
+        detectPitch();
+    }
+
+    detectFrequency(buffer) {
+        // 自己相関によるピッチ検出
+        const sampleRate = this.audioContext.sampleRate;
+        const bufferSize = buffer.length;
+        const correlations = new Array(Math.floor(bufferSize / 2));
+        
+        // 自己相関の計算
+        for (let lag = 0; lag < Math.floor(bufferSize / 2); lag++) {
+            let sum = 0;
+            for (let i = 0; i < Math.floor(bufferSize / 2); i++) {
+                sum += buffer[i] * buffer[i + lag];
+            }
+            correlations[lag] = sum;
+        }
+        
+        // 最大値を持つラグを見つける
+        let maxCorrelation = 0;
+        let bestLag = 0;
+        
+        for (let lag = 20; lag < correlations.length; lag++) {
+            if (correlations[lag] > maxCorrelation) {
+                maxCorrelation = correlations[lag];
+                bestLag = lag;
+            }
+        }
+        
+        return bestLag > 0 ? sampleRate / bestLag : 0;
+    }
+
+    frequencyToSolfege(frequency) {
+        const midiNote = 69 + 12 * Math.log2(frequency / 440);
+        const roundedMidiNote = Math.round(midiNote);
+        const noteIndex = ((roundedMidiNote % 12) + 12) % 12;
+        
+        const solfegeNames = [
+            'ド', 'ド#', 'レ', 'レ#', 'ミ', 'ファ', 
+            'ファ#', 'ソ', 'ソ#', 'ラ', 'ラ#', 'シ'
+        ];
+        
+        return solfegeNames[noteIndex];
+    }
+
+    stop() {
+        this.isActive = false;
+        
+        if (this.stream) {
+            this.stream.getTracks().forEach(track => track.stop());
+            this.stream = null;
+        }
+        
+        if (this.microphone) {
+            this.microphone.disconnect();
+            this.microphone = null;
+        }
+        
+        document.getElementById('current-note').textContent = '---';
+    }
+}
